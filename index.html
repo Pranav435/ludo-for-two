@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ludo for Two</title>
 <meta name="claude:search" content="Online two-player Ludo board game built for phones and screen readers. One player creates a game and shares a four-letter code, the other joins; players take turns rolling a dice and moving four tokens around the board. Spoken-friendly text describes every move. Similar to Parcheesi or Pachisi.">
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 :root{--bg:#f6f4ef;--fg:#1b1b1f;--card:#fff;--line:#bdb8ab;--p0:#c62828;--p1:#1565c0;--focus:#e65100;--muted:#55555c;--cell:#ece8dd}
 @media (prefers-color-scheme:dark){:root{--bg:#121316;--fg:#f2f2f2;--card:#1d1f24;--line:#444853;--p0:#ef5350;--p1:#64b5f6;--focus:#ffb74d;--muted:#b4b4bd;--cell:#2a2d34}}
@@ -167,9 +166,13 @@ function pass(g){g.turn=1-g.turn;g.phase='roll';g.sixes=0}
 
 /* ---------- actions ---------- */
 const myTurn=()=>G&&G.players.length===2&&G.turn===me&&G.phase!=='over';
+function addLog(g,t){addLog(g,t);g.logN=(g.logN||0)+1;while(g.log.length>6)g.log.shift()}
+function post(g){
+  return fetch('https://ntfy.sh/'+topic,{method:'POST',body:JSON.stringify(g)}).then(r=>{if(!r.ok)throw new Error('http '+r.status)});
+}
 function push(g,focusAfter){
   g.rev++;G=g;lastKey='';render(focusAfter);
-  if(conn&&conn.open)conn.send({t:'state',g});else say('Not connected to your opponent.');
+  post(g).catch(()=>{say('Could not send your move. Check your connection.');$('conn').textContent='Connection problem. Your last move may not have been sent.'});
 }
 function doRoll(){
   if(!myTurn()||G.phase!=='roll')return;
@@ -177,9 +180,9 @@ function doRoll(){
   const g=clone(G),n=g.players[me].name;
   g.roll=r;g.rollBy=me;
   if(r===6)g.sixes++;else g.sixes=0;
-  if(g.sixes>=3){g.log.push(`${n} rolled a 6 for the third time in a row. Turn lost.`);pass(g)}
-  else if(!legal(g,me,r).length){g.log.push(`${n} rolled ${r}. No move possible.`);pass(g)}
-  else{g.phase='move';g.log.push(`${n} rolled ${r}.`)}
+  if(g.sixes>=3){addLog(g,`${n} rolled a 6 for the third time in a row. Turn lost.`);pass(g)}
+  else if(!legal(g,me,r).length){addLog(g,`${n} rolled ${r}. No move possible.`);pass(g)}
+  else{g.phase='move';addLog(g,`${n} rolled ${r}.`)}
   push(g,true);
 }
 function doMove(i){
@@ -189,9 +192,9 @@ function doMove(i){
   const caps=capturesAt(G,me,m.to);
   g.tokens[me][i]=m.to;
   caps.forEach(j=>{g.tokens[1-me][j]=-1});
-  g.log.push(`${n}: ${desc}`);
-  if(g.tokens[me].every(p=>p===56)){g.phase='over';g.winner=me;g.log.push(`${n} wins!`)}
-  else if(g.roll===6||caps.length||m.to===56){g.phase='roll';g.log.push(`${n} gets another turn.`)}
+  addLog(g,`${n}: ${desc}`);
+  if(g.tokens[me].every(p=>p===56)){g.phase='over';g.winner=me;addLog(g,`${n} wins!`)}
+  else if(g.roll===6||caps.length||m.to===56){g.phase='roll';addLog(g,`${n} gets another turn.`)}
   else pass(g);
   push(g,true);
 }
@@ -200,52 +203,55 @@ function doMove(i){
 function genCode(){const L='ABCDEFGHJKMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=L[Math.floor(Math.random()*L.length)];return s}
 const nm=()=>($('name').value.trim()||'Player').slice(0,16);
 function lobbyErr(t){$('lobbyErr').textContent=t;if(t)say(t)}
-let peer=null,conn=null;
-function wire(c){
-  conn=c;
-  c.on('data',d=>{
-    if(d.t==='state')onState(d.g);
-    else if(d.t==='join'&&G&&G.players.length<2){
-      const g=clone(G);g.players.push({id:d.id,name:d.name});g.rev++;
-      g.log.push(d.name+' joined. '+g.players[0].name+' goes first.');
-      G=g;c.send({t:'state',g});onState(g,true);
-    }
-  });
-  c.on('close',()=>{$('conn').textContent='Opponent disconnected.';say('Your opponent disconnected.')});
+let es=null,topic='';
+function listen(cb){
+  es=new EventSource('https://ntfy.sh/'+topic+'/sse?since=all');
+  es.onopen=()=>{$('conn').textContent=''};
+  es.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==='message')cb(JSON.parse(m.message))}catch(_){}};
+  es.onerror=()=>{$('conn').textContent='Connection lost. Retrying…'};
 }
+function stop(){if(es){es.close();es=null}}
 function create(){
   lobbyErr('');store.set('ludo_name',nm());
-  code=genCode();
-  peer=new Peer('ludoapp-'+code+'-x9');
-  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();create()}else lobbyErr('Connection problem: '+e.type)});
-  peer.on('connection',wire);
-  peer.on('open',()=>{
-    const g={code,players:[{id:myId,name:nm()}],tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],turn:0,phase:'roll',roll:null,rollBy:null,sixes:0,winner:null,rev:1,log:[nm()+' created the game.']};
-    G=g;seen=g.log.length;me=0;render(false,true);$('waitH').focus();
-  });
+  code=genCode();topic='ludoapp-'+code+'-q7';
+  $('conn').textContent='Creating game…';
+  const g={code,players:[{id:myId,name:nm()}],tokens:[[-1,-1,-1,-1],[-1,-1,-1,-1]],turn:0,phase:'roll',roll:null,rollBy:null,sixes:0,winner:null,rev:1,log:[],logN:0};
+  addLog(g,nm()+' created the game.');
+  post(g).then(()=>{
+    $('conn').textContent='';store.set('ludo_code',code);
+    G=g;me=0;seen=g.logN;render(false,true);$('waitH').focus();
+    listen(x=>onState(x));
+  }).catch(()=>{$('conn').textContent='';lobbyErr('Could not reach the game server. Check your internet and try again.')});
 }
-function join(){
+function join(saved){
   lobbyErr('');
-  const c=$('joinCode').value.trim().toUpperCase();
+  const c=(typeof saved==='string'?saved:$('joinCode').value.trim().toUpperCase());
   if(c.length!==4){lobbyErr('Enter the 4 letter code.');return}
-  store.set('ludo_name',nm());code=c;
-  peer=new Peer();
-  peer.on('error',e=>lobbyErr(e.type==='peer-unavailable'?'No game found with code '+c.split('').join(' ')+'. Ask your friend to keep their page open.':'Connection problem: '+e.type));
-  peer.on('open',()=>{
-    const k=peer.connect('ludoapp-'+c+'-x9',{reliable:true});
-    wire(k);
-    k.on('open',()=>k.send({t:'join',id:myId,name:nm()}));
-  });
+  store.set('ludo_name',nm());code=c;topic='ludoapp-'+c+'-q7';
+  $('conn').textContent='Looking for game '+c.split('').join(' ')+'…';
+  let buf=[],decided=false;
+  stop();
+  listen(g=>{if(decided)onState(g);else buf.push(g)});
+  setTimeout(()=>{
+    decided=true;$('conn').textContent='';
+    if(!buf.length){stop();lobbyErr('No game found with code '+c.split('').join(' ')+'. Check the code, and ask your friend to keep their page open.');return}
+    const g=buf.reduce((a,b)=>b.rev>a.rev?b:a);
+    if(g.players.some(p=>p.id===myId)){store.set('ludo_code',c);G=null;onState(g);return}
+    if(g.players.length>=2){stop();lobbyErr('That game already has two players.');return}
+    const n=clone(g);n.players.push({id:myId,name:nm()});n.rev++;
+    addLog(n,nm()+' joined. '+n.players[0].name+' goes first.');
+    store.set('ludo_code',c);G=null;onState(n);
+    post(n).catch(()=>lobbyErr('Could not join. Check your internet.'));
+  },2500);
 }
 function leave(){
-  try{peer&&peer.destroy()}catch(e){}
-  peer=null;conn=null;G=null;code='';show('lobby');say('Left the game.');$('name').focus();
+  stop();G=null;code='';topic='';store.set('ludo_code','');show('lobby');say('Left the game.');$('name').focus();
 }
-function onState(g,mine){
-  if(G&&!mine&&g.rev<G.rev)return;
-  const first=!G||G.players.length<2&&g.players.length<2;
+function onState(g){
+  if(G&&g.rev<=G.rev)return;
   const prev=G;G=g;me=g.players.findIndex(p=>p.id===myId);
   if(me<0)return;
+  if(!prev&&g.players.length>1)seen=Math.max(0,(g.logN||0)-1);
   render(!prev,false);
 }
 
@@ -290,7 +296,7 @@ function render(focusAfter,first){
   drawBoard(mv);
 
   /* announcements for new events */
-  const fresh=g.log.slice(seen);seen=g.log.length;
+  const d=(g.logN||0)-seen;const fresh=d>0?g.log.slice(-Math.min(d,g.log.length)):[];seen=g.logN||0;
   const key=g.turn+'|'+g.phase+'|'+g.roll+'|'+g.rev;
   if(key!==lastKey){
     lastKey=key;
@@ -360,7 +366,7 @@ function drawBoard(mv){
 
 /* ---------- wiring ---------- */
 $('create').onclick=create;
-$('join').onclick=join;
+$('join').onclick=()=>join();
 $('roll').onclick=doRoll;
 $('leave1').onclick=leave;$('leave2').onclick=leave;
 $('joinCode').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z]/g,'')});
@@ -378,6 +384,7 @@ document.addEventListener('keydown',e=>{
 $('name').value=store.get('ludo_name')||'';
 
 show('lobby');
+if(store.get('ludo_code')&&store.get('ludo_name')){$('name').value=store.get('ludo_name');join(store.get('ludo_code'))}
 say('Ludo ready. Enter your name, then create or join a game.');
 </script>
 </body>
