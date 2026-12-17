@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ludo sound check</title>
+<meta name="theme-color" content="#081329">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  main { max-width: 720px; margin: 0 auto; padding: 14px 14px 60px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 10px 0 18px; }
+  .grid .btn { text-align: left; padding: 10px 14px; }
+  .grid small { display: block; font-weight: 400; opacity: .75; margin-top: 3px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="brand">Sound check</h1>
+  <p class="sub">Every sound in the game, played in the voice of the board you pick. Nothing is a recording: it is all made live in your browser. <a href="./">Back to the game</a></p>
+
+  <label for="voice">Board voice</label>
+  <select id="voice"></select>
+  <label for="vol">Volume</label>
+  <input type="range" id="vol" min="0" max="100" value="70">
+
+  <h2>A move, as it sounds</h2>
+  <div class="grid" id="moves"></div>
+  <h2>The dice</h2>
+  <div class="grid" id="dice"></div>
+  <h2>Events</h2>
+  <div class="grid" id="events"></div>
+  <p id="out" class="sr" role="status" aria-live="polite"></p>
+</main>
+<script type="module">
+import * as sfx from './js/audio.js';
+import { BOARDS } from './js/rules.js';
+
+const $ = id => document.getElementById(id);
+const voices = [...new Set(BOARDS.map(b => b.voice))];
+const names = Object.fromEntries(BOARDS.map(b => [b.voice, b.name]));
+voices.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = `${v} (${names[v]})`; $('voice').appendChild(o); });
+const cfg = () => sfx.configure({ voice: $('voice').value, vol: $('vol').value / 100, on: true });
+cfg(); $('voice').onchange = $('vol').oninput = cfg;
+
+const say = t => { $('out').textContent = ''; setTimeout(() => { $('out').textContent = t; }, 40); };
+const add = (box, label, hint, fn) => {
+  const b = document.createElement('button');
+  b.className = 'btn'; b.type = 'button';
+  b.append(label); const s = document.createElement('small'); s.textContent = hint; b.appendChild(s);
+  b.onclick = () => { cfg(); fn(); say('Played ' + label); };
+  $(box).appendChild(b);
+};
+const seq = (names, gap) => names.forEach((n, i) => setTimeout(() => sfx.play(n[0], n[1]), i * gap));
+
+add('moves', 'Walk of six squares', 'one hop per square, climbing a scale', () => seq([0, 1, 2, 3, 4, 5].map(k => ['hop', { k, pan: -0.8 + k * 0.32, mine: true }]), 150));
+add('moves', 'Another player walks', 'lower and rounder than yours', () => seq([0, 1, 2, 3].map(k => ['hop', { k, pan: 0.6, mine: false }]), 150));
+add('moves', 'Landing', 'the token comes to rest', () => sfx.play('settle'));
+add('moves', 'Out of the yard', 'a token starts', () => sfx.play('out'));
+add('moves', 'Into the home column', 'a bell', () => sfx.play('column'));
+add('moves', 'Home!', 'a token arrives', () => sfx.play('home'));
+add('moves', 'Sent home', 'a capture and the slide of the loser', () => { sfx.play('capture'); setTimeout(() => sfx.play('fly'), 250); });
+add('moves', 'Boost pad', 'a jump forward', () => sfx.play('boost'));
+add('moves', 'Slip', 'sliding back', () => sfx.play('slip'));
+add('moves', 'Portal', 'across the board', () => sfx.play('warp'));
+add('moves', 'Coin or free ride', 'another turn', () => sfx.play('bonus'));
+add('moves', 'Glue', 'stuck for a turn', () => sfx.play('stick'));
+add('moves', 'Swap', 'two tokens trade places', () => sfx.play('swap'));
+add('moves', 'Lucky dip', 'the wheel spins and stops', () => sfx.play('dip'));
+add('moves', 'The ghost drifts', 'a hollow howl', () => sfx.play('ghost'));
+add('moves', 'Slingshot', 'a captured token flung across the board', () => { sfx.play('capture'); setTimeout(() => sfx.play('fling'), 250); });
+
+add('dice', 'Roll and land on 4', 'the rattle, then a thock', () => { sfx.play('rattle'); setTimeout(() => sfx.play('land', { value: 4 }), 700); });
+for (let v = 1; v <= 6; v++) add('dice', `Land on ${v}`, 'the blip after the thock says the number', () => sfx.play('land', { value: v }));
+add('dice', 'A six', 'sparkle', () => { sfx.play('land', { value: 6 }); setTimeout(() => sfx.play('six'), 250); });
+add('dice', 'No move', 'nothing can move', () => sfx.play('nomove'));
+add('dice', 'Three sixes', 'turn lost', () => sfx.play('lost3'));
+
+add('events', 'Your turn', 'two soft notes up', () => sfx.play('yourTurn'));
+add('events', 'Someone else\'s turn', 'a very quiet tick, a different pitch per colour', () => seq([0, 1, 2, 3].map(s => ['turn', { seat: s, pan: s === 0 || s === 3 ? -0.5 : 0.5 }]), 300));
+add('events', 'Someone joins', 'ding dong', () => sfx.play('join'));
+add('events', 'Someone leaves', 'dong ding', () => sfx.play('leave'));
+add('events', 'Game starts', 'whoosh and a chord', () => sfx.play('start'));
+add('events', 'Combo', 'the same number twice in a row', () => sfx.play('combo'));
+add('events', 'Carousel', 'a whirr and a calliope run', () => sfx.play('carousel'));
+add('events', 'Reaction', 'a pop', () => sfx.play('react'));
+add('events', 'Button', 'a tap', () => sfx.play('tap'));
+add('events', 'Error', 'not allowed', () => sfx.play('error'));
+add('events', 'You win', 'fanfare', () => sfx.play('win'));
+add('events', 'Someone else wins', 'a gentle fall', () => sfx.play('lose'));
+</script>
+</body>
+</html>

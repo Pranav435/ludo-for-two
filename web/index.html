@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ludo, up to four players, with bots</title>
+<meta name="description" content="Ludo in the browser for up to four players. Play with friends by sharing a four-letter code, and bots fill any empty seat. Seven boards with weird twists, calm spoken summaries, a key for every question, and full screen reader support.">
+<meta name="claude:search" content="Online Ludo for one to four players, built for phones and screen readers. Create a game and share a four-letter code, or play against bots. Bots fill empty seats and a friend can join at any time to take over from a bot. Seven boards (Classic, Neon Arcade, Wormhole Station, Candy Kingdom, Banana Run, Haunted Manor, Funfair Carousel) with boost, slip, portal, swap, glue, lucky dip and free roll squares, a roaming ghost, a carousel that passes everyone's progress along, and slingshot captures. A Sprint mode with two tokens and an any-roll start option. Built for screen readers: one calm spoken summary per turn, and keys to ask about your tokens, danger, chances and the race. Similar to Parcheesi or Pachisi.">
+<meta name="theme-color" content="#081329">
+<meta property="og:title" content="Ludo with friends and bots">
+<meta property="og:description" content="Four colours, seven boards with weird twists, bots in empty seats. Share a code and play.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/YoungSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the game</a>
+
+<header class="top">
+  <h1 class="brand">Ludo</h1>
+  <div class="top-actions">
+    <button id="guideBtn" class="icon-btn hidden" type="button" aria-label="Board guide: what the squares and rules mean" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.4 9.4Q9.4 7 12 7Q14.6 7 14.6 9.3Q14.6 11 12 12V13.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.2" fill="currentColor"/></svg>
+    </button>
+    <button id="soundBtn" class="icon-btn" type="button" aria-pressed="true" aria-label="Sound effects">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path class="on" d="M4 9v6h4l5 4V5L8 9H4Z M16 8.5a5 5 0 0 1 0 7 M18.8 5.7a9 9 0 0 1 0 12.6" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path class="off" d="M4 9v6h4l5 4V5L8 9H4Z M17 9l5 6 M22 9l-5 6" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+  </div>
+</header>
+
+<div id="live" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<main id="main" class="app">
+  <p id="conn" class="conn" role="status"></p>
+
+  <!-- start or join -->
+  <section id="lobby" class="screen hidden" aria-labelledby="lobbyH">
+    <div class="hero">
+      <div id="heroDie" class="die" aria-hidden="true"></div>
+      <div>
+        <h2 id="lobbyH">Start or join a game</h2>
+        
+      </div>
+    </div>
+    <div class="card">
+      <label for="name">Your name</label>
+      <input id="name" autocomplete="nickname" maxlength="16" placeholder="e.g. Sam">
+      <div class="stack">
+        <button id="create" class="btn primary" type="button">Create a game</button>
+        <button id="solo" class="btn" type="button">Play against bots</button>
+      </div>
+      <p class="rule"><span>or join a friend</span></p>
+      <label for="joinCode">Game code (4 letters)</label>
+      <input id="joinCode" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD">
+      <button id="join" class="btn primary" type="button">Join game</button>
+      <p id="lobbyErr" class="err" role="alert"></p>
+      <p id="offlineRow" class="hidden"><button id="offline" class="btn" type="button">Play offline against bots instead</button></p>
+    </div>
+  </section>
+
+  <!-- before the game: seats, board, rules -->
+  <section id="room" class="screen hidden" aria-labelledby="roomH">
+    <h2 id="roomH" tabindex="-1">Your table</h2>
+    <p id="roomSummary" class="vh"></p>
+    <div class="startbar"><div class="startbar-in">
+      <button id="start" class="btn primary big" type="button">Start game</button>
+      <button id="leave1" class="btn ghost" type="button">Leave</button>
+    </div></div>
+    <p class="sub small" id="roomNote">Friends can still join after the game starts. They take over from a bot.</p>
+    <div class="invite">
+      <div class="invite-code"><span class="eyebrow">Game code</span><div class="code" id="codeShow" role="text"></div></div>
+      <div class="invite-btns">
+        <button id="copyLink" class="btn" type="button">Copy link</button>
+        <button id="share" class="btn hidden" type="button">Share</button>
+      </div>
+    </div>
+    <div id="optsHome"><div id="opts">
+      <section class="group" id="presetSet" aria-labelledby="presetH">
+        <h3 id="presetH" class="gh">Quick picks</h3>
+        <div id="presets" class="presets"></div>
+      </section>
+      <fieldset class="group" id="seatsSet">
+        <legend class="gh">Players</legend>
+        <ol id="seatList" class="seatlist"></ol>
+      </fieldset>
+      <fieldset class="group" id="boardSet">
+        <legend class="gh">Board</legend>
+        <div id="boardPick" class="boardpick"></div>
+        <div id="boardInfo" class="boardinfo"></div>
+        <button id="surprise" class="btn small-btn" type="button">Surprise me</button>
+      </fieldset>
+      <section class="group" id="rulesSet" aria-labelledby="rulesH">
+        <h3 id="rulesH" class="gh">Rules</h3>
+        <div id="rulesBody" class="segs"></div>
+      </section>
+      <section class="group" id="botsSet" aria-labelledby="botsH">
+        <h3 id="botsH" class="gh">Bots</h3>
+        <div id="botsBody" class="segs"></div>
+      </section>
+    </div></div>
+  </section>
+
+  <!-- the game -->
+  <div id="game" class="hidden">
+    <ul id="seats" class="seats" aria-hidden="true"></ul>
+
+    <section class="boardsec" aria-hidden="true">
+      <div id="boardWrap" class="board-wrap">
+        <div id="banner" class="banner"></div>
+      </div>
+      <div id="tip" class="tip" hidden></div>
+      <div id="legend" class="legend"></div>
+    </section>
+
+    <section class="dock" role="application" aria-label="Game controls">
+      <h2 id="statusH" class="sr">Play</h2>
+      <div id="status" class="vh" tabindex="-1"></div>
+      <div id="turn" class="whose" aria-hidden="true"></div>
+      <div class="dock-row">
+        <div id="die" class="die" aria-hidden="true"></div>
+        <div class="dock-main">
+          <button id="roll" class="btn primary big" type="button" aria-keyshortcuts="R" aria-label="Roll the dice (R)"><span class="roll-ic" aria-hidden="true"></span><span class="roll-t" aria-hidden="true">Roll</span></button>
+          <div id="moves" class="moves" role="group" aria-label="Your moves" hidden></div>
+        </div>
+      </div>
+      <details class="ask" id="askBox">
+        <summary>Ask the game</summary>
+        <div id="ask" class="ask-grid"></div>
+        <p id="answer" class="answer" aria-hidden="true"></p>
+      </details>
+    </section>
+
+    <section class="ticker" aria-hidden="true"><div id="feed" class="feed"></div></section>
+
+    <!-- the same facts as words. Always there for screen readers; sighted players see it only if they tab into it. -->
+    <div class="textview" id="textview">
+      <section aria-labelledby="movesH">
+        <h2 id="movesH">Your tokens</h2>
+        <ul id="myTokens" class="plain"></ul>
+      </section>
+      <section aria-labelledby="oppH">
+        <h2 id="oppH">Other players</h2>
+        <div id="others"></div>
+      </section>
+      <section aria-labelledby="logH">
+        <h2 id="logH">Recent moves</h2>
+        <ul id="log" class="plain"></ul>
+      </section>
+    </div>
+
+    <details class="reactsec">
+      <summary>Say something to the table</summary>
+      <div id="reacts" class="reacts"></div>
+    </details>
+
+    <section id="over" class="over hidden" aria-labelledby="overH">
+      <h2 id="overH" tabindex="-1"></h2>
+      <p id="overMsg" class="sub"></p>
+      <ol id="standings" class="standings"></ol>
+      <div class="stack">
+        <button id="rematch" class="btn primary big" type="button">Play again</button>
+        <button id="leave3" class="btn ghost" type="button">Leave</button>
+      </div>
+      <h3>Change the table first?</h3>
+      <div id="overOpts"></div>
+    </section>
+
+    <details class="help">
+      <summary>Rules and keys, in words</summary>
+      <p id="tableSummary" class="sub"></p>
+      <ul>
+        <li>Squares are numbered 1 to 52 clockwise around the board. Red starts on square 1, Yellow on 14, Blue on 27 and Green on 40.</li>
+        <li>Roll a 6 to bring a token out of the yard, unless the table is set to let any roll do it. Rolling a 6, capturing, or reaching home gives another turn. Three 6s in a row lose the turn.</li>
+        <li>Each token travels 56 steps: 51 around the track, then 5 up its home column, then home. Unless the table says otherwise, you must roll exactly to finish.</li>
+        <li>Land on another player's token to send it back to its yard, unless it is on a safe square. Safe squares are the four start squares and the four starred squares: 1, 9, 14, 22, 27, 35, 40 and 48. The table can turn that off, or make two tokens of a colour on one square a block that cannot be captured. All table settings are chosen before the game starts.</li>
+        <li>First to get every token home wins.</li>
+      </ul>
+      <h3>Special squares and rules on this board</h3>
+      <ul id="fxList"></ul>
+      <h3>Keys</h3>
+      <p class="sub">If your screen reader keeps the letter keys for itself, switch it to focus or application mode, or use the buttons under Ask the game. Letter keys can be turned off in Settings.</p>
+      <ul id="keyList"></ul>
+    </details>
+    <button id="leave2" class="btn ghost" type="button">Leave game</button>
+  </div>
+</main>
+
+<div id="guideShade" class="shade" hidden aria-hidden="true"></div>
+<dialog id="guide" class="sheet" aria-labelledby="guideH">
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <div id="guideHead" class="guide-head"></div>
+  <div id="guideBody" class="guide-body"></div>
+  <button id="guideOk" class="btn primary big" type="button">Got it</button>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settingsH">
+  <form method="dialog">
+    <h2 id="settingsH">Settings</h2>
+    <label class="check"><input type="checkbox" id="setSound"> Sound effects</label>
+    <div class="field"><label for="setVol">Volume</label><input type="range" id="setVol" min="0" max="100" step="5"></div>
+    <div class="field"><label for="setAmount">Amount of sound</label>
+      <select id="setAmount">
+        <option value="calm">Calm: the moments that matter</option>
+        <option value="full">Full: every step and every die</option>
+      </select></div>
+    <label class="check"><input type="checkbox" id="setHaptics"> Vibration on phones</label>
+    <div class="field"><label for="setVoice">Sound voice</label>
+      <select id="setVoice">
+        <option value="auto">Follow the board</option>
+        <option value="wood">Wooden clacks</option>
+        <option value="chip">8-bit blips</option>
+        <option value="glass">Glass pings</option>
+        <option value="pluck">Plucked marimba</option>
+        <option value="bongo">Bongos</option>
+        <option value="spooky">Spooky organ</option>
+        <option value="fair">Funfair calliope</option>
+      </select></div>
+    <div class="field"><label for="setSay">Screen reader speech</label>
+      <select id="setSay">
+        <option value="follow">Follow along: a short sentence for every move</option>
+        <option value="calm">Summary: quiet until it is my turn</option>
+        <option value="mine">Quiet: only what involves me</option>
+      </select></div>
+    <label class="check"><input type="checkbox" id="setKeys"> Letter keys: R, S, T, D and the rest</label>
+    <label class="check"><input type="checkbox" id="setAuto"> Play my move for me when only one is possible</label>
+    <p class="sub"><a href="sounds.html">Hear every sound</a></p>
+    <button class="btn primary" value="close">Done</button>
+  </form>
+</dialog>
+
+<canvas id="fx" aria-hidden="true"></canvas>
+<script type="module" src="js/app.js"></script>
+<noscript><p style="padding:1rem">This game needs JavaScript.</p></noscript>
+</body>
+</html>

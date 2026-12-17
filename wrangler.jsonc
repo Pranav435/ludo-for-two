@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ludo",
+  "main": "./src/worker.js",
+  "compatibility_date": "2026-11-01",
+  // Static files are served straight from ./web; only the WebSocket path wakes the Worker.
+  "assets": { "directory": "./web", "run_worker_first": ["/ws/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "routes": [{ "pattern": "ludo.blindiephoenix.com", "custom_domain": true }],
+  "observability": { "enabled": true }
+}
